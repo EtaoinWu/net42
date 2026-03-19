@@ -1,0 +1,36 @@
+---
+- name: Deploy Babeld routing daemon
+  hosts: dn42_nodes
+  become: true
+
+  tasks:
+    - name: Ensure configuration directory exists
+      ansible.builtin.file:
+        path: /etc/babeld
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Template babeld.conf
+      ansible.builtin.template:
+        src: templates/babeld.conf.j2
+        dest: /etc/babeld/babeld.conf
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Template babeld systemd service
+      ansible.builtin.template:
+        src: templates/babeld-ns42.service.j2
+        dest: /etc/systemd/system/babeld-ns42.service
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Enable and start babeld service
+      ansible.builtin.systemd:
+        name: babeld-ns42.service
+        enabled: true
+        state: started
+        daemon_reload: true

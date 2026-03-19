@@ -1,0 +1,44 @@
+# group_vars/all.yml
+---
+dn42_own_as: AS4242421234
+dn42_own_net: 172.0.0.0/29
+dn42_own_netv6: fd00:abcd:abcd::/48
+
+# The common dn42 allowed-ips list
+dn42_allowed_ips:
+  - 10.0.0.0/12
+  - 10.24.0.0/13
+  - 10.32.0.0/11
+  - 10.64.0.0/10
+  - 10.128.0.0/9
+  - 172.20.0.0/14
+  - 172.31.0.0/16
+  - fd00::/8
+  - fe80::/64
+  - ff02::/16
+
+dn42_dns_servers:
+  - 172.20.0.53
+  - fd42:d42:d42:54::1
+
+# for intranet
+dn42_tunnels:
+  - [ 'node_alpha', 'node_beta', 123 ] # number: ping
+  - [ 'node_beta', 'node_gamma', 45 ]
+
+dn42_external_peers:
+  - name: peername
+    src:
+      name: node_beta
+      link_local: fe80::1234
+      port: 25678
+    dst:
+      as: AS4242425678
+      endpoint: peer.domain.or.ip:21234
+      pubkey: WireguardPubkeyHere
+      link_local: fe80::5678
+      bgp:
+        ipv4: null
+        ipv6: fe80::5678
+        multiprotocol: true
+        extended_next_hop: true

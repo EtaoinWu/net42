@@ -1,0 +1,52 @@
+---
+- name: Deploy Bird BGP
+  hosts: dn42_nodes
+  become: true
+
+  tasks:
+    - name: Ensure configuration directory exists
+      ansible.builtin.file:
+        path: /etc/bird.d
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Template bird.conf
+      ansible.builtin.template:
+        src: templates/bird.conf.j2
+        dest: /etc/bird.conf
+        owner: root
+        group: root
+        mode: '0644'
+    
+    - name: Download Bird ROA IPv4
+      ansible.builtin.get_url:
+        url: https://dn42.burble.com/roa/dn42_roa_bird2_4.conf
+        dest: /etc/bird.d/roa_dn42_v4.conf
+        mode: '0644'
+        owner: root
+        group: root
+            
+    - name: Download Bird ROA IPv6
+      ansible.builtin.get_url:
+        url: https://dn42.burble.com/roa/dn42_roa_bird2_6.conf
+        dest: /etc/bird.d/roa_dn42_v6.conf
+        mode: '0644'
+        owner: root
+        group: root
+
+    - name: Template bird systemd service
+      ansible.builtin.template:
+        src: templates/bird-ns42.service.j2
+        dest: /etc/systemd/system/bird-ns42.service
+        owner: root
+        group: root
+        mode: '0644'
+        
+    - name: Enable and start bird service
+      ansible.builtin.systemd:
+        name: bird-ns42.service
+        enabled: true
+        state: reloaded
+        daemon_reload: true

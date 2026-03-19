@@ -1,0 +1,57 @@
+name: ns42
+base_netns: null
+managed: true
+dns-server: {{ dn42_dns_servers | to_json }}
+
+post-up:
+  - host-namespace: false
+    command: sysctl -w net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0 net.ipv6.conf.all.accept_redirects=0 net.ipv4.conf.all.forwarding=1 net.ipv6.conf.all.forwarding=1
+  - host-namespace: false
+    command: ip link add dn42-dummy type dummy
+  - host-namespace: false
+    command: ip link set dev dn42-dummy up
+  - host-namespace: false
+    command: ip addr add dev dn42-dummy {{ hostvars[inventory_hostname]['dn42_ipv4_loopback'] }}/32
+  - host-namespace: false
+    command: ip addr add dev dn42-dummy {{ hostvars[inventory_hostname]['dn42_ipv6_loopback'] }}/128
+
+interfaces:
+{% for edge in dn42_tunnels %}
+{% if inventory_hostname in edge %}
+{% set peer = edge[1] if edge[0] == inventory_hostname else edge[0] %}
+{% set local_id = hostvars[inventory_hostname]['dn42_node_id'] | int %}
+{% set peer_id = hostvars[peer]['dn42_node_id'] | int %}
+{% set local_short = hostvars[inventory_hostname]['dn42_shortname'] %}
+{% set peer_short = hostvars[peer]['dn42_shortname'] %}
+
+- name: wg-intra-{{ peer_short }}
+  address:
+    - {{ hostvars[inventory_hostname]['dn42_ipv4_loopback'] }}/32
+    - {{ hostvars[inventory_hostname]['dn42_ipv6_loopback'] }}/128
+    - fe80::{{ local_id }}:{{ peer_id }}/64
+  private-key: {{ wg_privkey }}
+  listen-port: {{ 9800 + peer_id }}
+  peers:
+  - public-key: {{ hostvars[peer]['wg_pubkey'] }}
+    endpoint: {{ hostvars[peer]['ansible_host'] }}:{{ 9800 + local_id }}
+    persistent-keepalive: 25
+    allowed-ips: {{ dn42_allowed_ips | to_json }}
+    routes: {}
+{% endif %}
+{% endfor %}
+
+{% for edge in dn42_external_peers | default([]) %}
+{% if inventory_hostname == edge.src.node %}
+- name: wg-ext-{{ edge.name }}
+  address:
+    - {{ edge.src.link_local }}/64
+  private-key: {{ wg_privkey }}
+  listen-port: {{ edge.src.port }}
+  peers:
+  - public-key: {{ edge.dst.pubkey }}
+    endpoint: {{ edge.dst.endpoint }}
+    persistent-keepalive: 25
+    allowed-ips: {{ dn42_allowed_ips | to_json }}
+    routes: {}
+{% endif %}
+{% endfor %}

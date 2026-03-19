@@ -1,0 +1,51 @@
+---
+- name: Generate and distribute WireGuard keypairs
+  hosts: dn42_nodes
+  become: true
+  
+  tasks:
+    - name: Ensure WireGuard configuration directory exists
+      ansible.builtin.file:
+        path: /etc/wireguard
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Generate WireGuard private key
+      ansible.builtin.shell: wg genkey > /etc/wireguard/dn42.key
+      args:
+        creates: /etc/wireguard/dn42.key
+
+    - name: Secure the private key permissions
+      ansible.builtin.file:
+        path: /etc/wireguard/dn42.key
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Generate WireGuard public key
+      ansible.builtin.shell: wg pubkey < /etc/wireguard/dn42.key > /etc/wireguard/dn42.pub
+      args:
+        creates: /etc/wireguard/dn42.pub
+
+    - name: Secure the public key permissions
+      ansible.builtin.file:
+        path: /etc/wireguard/dn42.pub
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Read the public key into memory
+      ansible.builtin.slurp:
+        src: /etc/wireguard/dn42.pub
+      register: wg_pubkey_raw
+
+    - name: Set public key as an Ansible fact
+      ansible.builtin.set_fact:
+        # slurp returns base64 encoded content, so we decode it and strip the newline
+        wg_pubkey: "{{ wg_pubkey_raw['content'] | b64decode | trim }}"
+
+    - name: Display the gathered public keys (for verification)
+      ansible.builtin.debug:
+        msg: "Public key for {{ inventory_hostname }} is {{ wg_pubkey }}"

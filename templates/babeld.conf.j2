@@ -1,0 +1,29 @@
+# templates/babeld.conf.j2
+skip-kernel-setup true
+
+# Optimization for point-to-point WireGuard links
+default type tunnel
+default split-horizon true
+default faraway true
+default unicast true
+default enable-timestamps true
+
+# Dynamically generate interfaces based on the topology
+{% for edge in dn42_tunnels %}
+{% if inventory_hostname in edge %}
+{% set peer = edge[1] if edge[0] == inventory_hostname else edge[0] %}
+interface wg-intra-{{ hostvars[peer]['dn42_shortname'] }}
+{% endif %}
+{% endfor %}
+
+# Security filters to restrict prefixes to your allocated blocks
+in ip 172.20.31.0/28 eq 32 allow
+in ip fd00:54fe:d208::/48 eq 128 allow
+in deny
+
+# Redistribute your local loopbacks into the mesh
+redistribute ip 172.20.31.0/28 eq 32 allow
+redistribute local ip 172.20.31.0/28 eq 32 allow
+redistribute ip fd00:54fe:d208::/48 eq 128 allow
+redistribute local ip fd00:54fe:d208::/48 eq 128 allow
+redistribute local deny

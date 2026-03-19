@@ -1,0 +1,25 @@
+# templates/babeld-ns42.service.j2
+[Unit]
+Description=Babeld routing daemon for ns42
+After=wg-netns@ns42.service network-online.target
+BindsTo=wg-netns@ns42.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+
+# Cleanup any orphaned containers
+ExecStartPre=-/usr/bin/podman rm -f babeld-ns42
+
+# We dynamically inject BABELD_INTERFACES so the container script doesn't fail looking for eth0
+ExecStart=/usr/bin/podman run --name babeld-ns42 \
+	--cap-add NET_ADMIN \
+  --network ns:/var/run/netns/ns42 \
+  -v /etc/babeld:/data:Z \
+	docker.io/etaoinwu/babeld
+
+ExecStop=/usr/bin/podman stop babeld-ns42
+
+[Install]
+WantedBy=wg-netns@ns42.service

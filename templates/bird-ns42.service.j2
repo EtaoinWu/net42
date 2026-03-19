@@ -1,0 +1,15 @@
+[Unit]
+Description=BIRD Internet Routing Daemon for ns42
+After=wg-netns@ns42.service network-online.target
+BindsTo=wg-netns@ns42.service
+
+[Service]
+Type=simple
+NetworkNamespacePath=/run/netns/ns42
+ExecStartPre=/usr/sbin/bird -p
+ExecStart=/usr/sbin/bird -f -u bird -g bird
+ExecReload=/usr/sbin/birdc configure
+Restart=on-failure
+
+[Install]
+WantedBy=wg-netns@ns42.service

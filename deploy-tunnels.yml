@@ -1,0 +1,43 @@
+---
+- name: Deploy wg-netns topology
+  hosts: dn42_nodes
+  become: true
+  
+  tasks:
+    - name: Read private key into memory securely
+      ansible.builtin.slurp:
+        src: /etc/wireguard/dn42.key
+      register: wg_privkey_raw
+      no_log: true # Prevents the private key from echoing in your terminal output
+
+    - name: Set private key fact
+      ansible.builtin.set_fact:
+        wg_privkey: "{{ wg_privkey_raw['content'] | b64decode | trim }}"
+      no_log: true
+
+    - name: Ensure /etc/wireguard directory exists
+      ansible.builtin.file:
+        path: /etc/wireguard
+        state: directory
+        mode: '0700'
+
+    - name: Template wg-netns configuration
+      ansible.builtin.template:
+        src: templates/ns42.yaml.j2
+        dest: /etc/wireguard/ns42.yaml
+        owner: root
+        group: root
+        mode: '0600'
+      notify: Restart wg-netns
+
+    - name: Enable and start wg-netns@ns42 service
+      ansible.builtin.systemd:
+        name: wg-netns@ns42.service
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart wg-netns
+      ansible.builtin.systemd:
+        name: wg-netns@ns42.service
+        state: restarted

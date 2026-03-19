@@ -1,0 +1,6 @@
+# site.yml
+---
+- import_playbook: wg-keys.yml
+- import_playbook: deploy-tunnels.yml
+- import_playbook: deploy-babeld.yml
+- import_playbook: deploy-bird.yml
