@@ -1,3 +1,12 @@
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+
+# VS Code settings
+.vscode/*
+
+# Ansible
+inventory.yml
+inventory/
+group_vars/*
+host_vars/*

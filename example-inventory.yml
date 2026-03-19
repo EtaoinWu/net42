@@ -1,0 +1,28 @@
+all:
+  children:
+    dn42_nodes:
+      hosts:
+        node_alpha:
+          ansible_host: 100.200.3.4               # The physical, public IP to SSH into
+          ansible_user: root                      # The SSH user
+          ansible_port: 22222                     # Optional: Specify if using a non-standard port
+          ansible_ssh_private_key_file: ~/.ssh/id_ed25519_dn42  # Path to the specific deployment key
+          
+          # dn42 topology data
+          dn42_shortname: node1
+          dn42_ipv4_loopback: 172.0.0.1
+          dn42_ipv6_loopback: fd00:1234:5678::1
+          dn42_node_id: 1
+          
+        node_beta:
+          ansible_host: node.example.com
+          ansible_user: user
+          ansible_port: 22
+          ansible_ssh_private_key_file: ~/.ssh/id_ed25519_dn42
+          ansible_become: true                    # maybe you need this
+          ansible_become_method: sudo
+          
+          dn42_shortname: node2
+          dn42_ipv4_loopback: 172.0.0.2
+          dn42_ipv6_loopback: fd00:1234:5678::2
+          dn42_node_id: 2
