@@ -1,0 +1,13 @@
+[Unit]
+Description=Hourly dn42 ROA table update
+
+[Timer]
+# Wait 5 minutes after boot before running the first time
+OnBootSec=5m
+# Run every 1 hour
+OnUnitActiveSec=68m
+# Randomize execution by up to 5 minutes to prevent API stampedes
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

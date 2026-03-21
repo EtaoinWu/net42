@@ -19,6 +19,7 @@
         owner: root
         group: root
         mode: '0644'
+      notify: Reload bird
     
     - name: Download Bird ROA IPv4
       ansible.builtin.get_url:
@@ -43,10 +44,53 @@
         owner: root
         group: root
         mode: '0644'
+      notify: Reload bird
         
     - name: Enable and start bird service
       ansible.builtin.systemd:
         name: bird-ns42.service
         enabled: true
-        state: reloaded
+        state: started
         daemon_reload: true
+
+    - name: Install ROA update script
+      ansible.builtin.template:
+        src: templates/update-dn42-roa.sh.j2
+        dest: /usr/local/bin/update-dn42-roa.sh
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Generate ROA updater systemd service
+      ansible.builtin.template:
+        src: templates/dn42-roa.service.j2
+        dest: /etc/systemd/system/dn42-roa.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reload systemd
+
+    - name: Generate ROA updater systemd timer
+      ansible.builtin.template:
+        src: templates/dn42-roa.timer.j2
+        dest: /etc/systemd/system/dn42-roa.timer
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reload systemd
+
+    - name: Enable and start ROA updater timer
+      ansible.builtin.systemd:
+        name: dn42-roa.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Reload bird
+      ansible.builtin.systemd:
+        name: bird-ns42.service
+        enabled: true
+        state: reloaded

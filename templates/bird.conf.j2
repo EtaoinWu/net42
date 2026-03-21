@@ -101,6 +101,8 @@ protocol static static_dn42_v6 {
     };
 }
 
+protocol bfd {};
+
 ################################################
 #                     ROA                      #
 ################################################
@@ -207,14 +209,21 @@ protocol bgp {{ edge.name }}_v4 from dnpeers {
 {% endif %}
 {% if bgp.ipv6 %}
 protocol bgp {{ edge.name }}_v6 from dnpeers {
-    {% if bgp.multiprotocol -%}
+    {% if bgp.multiprotocol | default(false) -%}
     enable extended messages on;
     {% endif %}
+
+    {% if bgp.bfd | default(false) -%}
+    bfd graceful;
+    bfd {
+        interval 10s;
+    };
+    {%- endif +%}
 
     neighbor {{ bgp.ipv6 }} as {{ edge.dst.as | replace('AS','') }};
     interface "wg-ext-{{ edge.name }}";
 
-    {% if bgp.extended_next_hop -%}
+    {% if bgp.extended_next_hop | default(false) -%}
     ipv4 {
         extended next hop on;
     };

@@ -1,0 +1,63 @@
+---
+- name: Deploy Glider SOCKS5 Proxy for DN42
+  hosts: dn42_nodes
+  become: true
+  
+  tasks:
+    - name: Ensure configuration directory exists
+      ansible.builtin.file:
+        path: "{{ glider_socks_dir }}"
+        state: directory
+        owner: "{{ glider_uid }}"
+        group: "{{ glider_gid }}"
+        mode: '0770'
+      when: glider_proxy_enabled
+
+    - name: Get Tailscale IPv4 address
+      ansible.builtin.shell: tailscale ip -4
+      register: tailscale_ip_cmd
+      changed_when: false
+      failed_when: tailscale_ip_cmd.rc != 0
+      when: glider_proxy_enabled and glider_tailscale_ip is not defined
+
+    - name: Set Tailscale IP fact
+      ansible.builtin.set_fact:
+        current_tailscale_ip: "{{ glider_tailscale_ip | default(tailscale_ip_cmd.stdout.strip()) }}"
+      when: glider_proxy_enabled
+      
+    - name: Deploy Glider Quadlet configurations
+      ansible.builtin.template:
+        src: "templates/{{ item.src }}"
+        dest: "/etc/containers/systemd/{{ item.dest }}"
+        mode: '0644'
+      loop:
+        - { src: 'glider-dn42.container.j2', dest: 'glider-dn42.container' }
+        - { src: 'glider-dn42-out.container.j2', dest: 'glider-dn42-out.container' }
+      register: quadlet_config
+      when: glider_proxy_enabled
+
+    - name: Reload systemd to generate units
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: glider_proxy_enabled and quadlet_config.changed
+
+    - name: Enable and start Glider services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - glider-dn42.service
+        - glider-dn42-out.service
+      when: glider_proxy_enabled
+
+    - name: Ensure services are stopped if proxy is disabled
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - glider-dn42-out.service
+        - glider-dn42.service
+      when: not glider_proxy_enabled
+      ignore_errors: true

@@ -1,0 +1,16 @@
+[Unit]
+Description=Glider SOCKS5 Listener in DN42 Namespace
+After=wg-netns@ns42.service
+Requires=wg-netns@ns42.service
+BindsTo=wg-netns@ns42.service
+
+[Container]
+Image=docker.io/nadoo/glider
+ContainerName=glider-dn42
+User={{ glider_uid }}:{{ glider_gid }}
+Volume={{ glider_socks_dir }}:/mnt/socks:Z
+Network=ns:/var/run/netns/ns42
+Exec=-dnsserver {{ glider_dns_server }}:53 -listen unix:///mnt/socks/glide.sock,socks5://
+
+[Install]
+WantedBy=wg-netns@ns42.service

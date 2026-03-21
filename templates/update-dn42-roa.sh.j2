@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Strict mode: fail on error, fail on unset variables, fail on pipe errors
+set -euo pipefail
+
+ROA4_URL="https://dn42.burble.com/roa/dn42_roa_bird2_4.conf"
+ROA6_URL="https://dn42.burble.com/roa/dn42_roa_bird2_6.conf"
+ROA_DIR="/etc/bird.d"
+ROA4_FILE="${ROA_DIR}/roa_dn42_v4.conf"
+ROA6_FILE="${ROA_DIR}/roa_dn42_v6.conf"
+
+# The command to reload BIRD inside your Podman container
+BIRD_CMD="birdc configure"
+
+# Create a secure temporary directory
+TMP_DIR=$(mktemp -d)
+# Ensure the temporary directory is ALWAYS deleted when the script exits, even on failure
+trap 'rm -rf "${TMP_DIR}"' EXIT
+
+echo "Downloading latest dn42 ROA tables..."
+
+# Download new files. curl -sSfL ensures it silently fails on 404/500 and follows redirects.
+if ! curl -sSfL "${ROA4_URL}" -o "${TMP_DIR}/roa4.conf"; then
+    echo "Error: Failed to download IPv4 ROA. Aborting update." >&2
+    exit 1
+fi
+
+if ! curl -sSfL "${ROA6_URL}" -o "${TMP_DIR}/roa6.conf"; then
+    echo "Error: Failed to download IPv6 ROA. Aborting update." >&2
+    exit 1
+fi
+
+# Sanity check: ensure the downloaded files are not completely empty
+if [ ! -s "${TMP_DIR}/roa4.conf" ] || [ ! -s "${TMP_DIR}/roa6.conf" ]; then
+    echo "Error: Downloaded ROA files are empty. Aborting update." >&2
+    exit 1
+fi
+
+echo "Validating BIRD configuration..."
+
+# Backup existing files (suppress errors if they don't exist yet)
+cp -a "${ROA4_FILE}" "${TMP_DIR}/roa4.conf.bak" 2>/dev/null || true
+cp -a "${ROA6_FILE}" "${TMP_DIR}/roa6.conf.bak" 2>/dev/null || true
+
+# Move new files into place (atomic replacement)
+mv "${TMP_DIR}/roa4.conf" "${ROA4_FILE}"
+mv "${TMP_DIR}/roa6.conf" "${ROA6_FILE}"
+
+# Attempt to configure BIRD
+if ${BIRD_CMD} >/dev/null; then
+    echo "Success: ROA tables updated and BIRD reloaded."
+    exit 0
+else
+    echo "Error: BIRD rejected the new configuration. Rolling back..." >&2
+    
+    # Restore backups
+    if [ -f "${TMP_DIR}/roa4.conf.bak" ]; then
+        mv "${TMP_DIR}/roa4.conf.bak" "${ROA4_FILE}"
+    fi
+    if [ -f "${TMP_DIR}/roa6.conf.bak" ]; then
+        mv "${TMP_DIR}/roa6.conf.bak" "${ROA6_FILE}"
+    fi
+    
+    # Reload BIRD with the known-good backups
+    ${BIRD_CMD} >/dev/null || echo "Critical Error: Failed to restore BIRD to previous state!" >&2
+    exit 1
+fi

@@ -1,0 +1,9 @@
+[Unit]
+Description=Update dn42 ROA tables for BIRD 2
+After=network-online.target bird-ns42.service
+# Only run if the Bird container is actually running
+Requires=bird-ns42.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/update-dn42-roa.sh

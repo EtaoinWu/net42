@@ -1,0 +1,17 @@
+[Unit]
+Description=Glider Tailscale to DN42 Bridge
+After=glider-dn42.service tailscaled.service
+Requires=glider-dn42.service tailscaled.service
+BindsTo=glider-dn42.service
+
+[Container]
+Image=docker.io/nadoo/glider
+ContainerName=glider-tailscale
+User={{ glider_uid }}:{{ glider_gid }}
+Volume={{ glider_socks_dir }}:/mnt/socks:Z
+# Using the dynamically obtained IP
+PublishPort={{ current_tailscale_ip }}:{{ glider_tailscale_port }}:{{ glider_tailscale_port }}
+Exec=-listen socks5://{{ glider_auth_string }}@:{{ glider_tailscale_port }} -dnsserver {{ glider_dns_server }}:53 -forward unix:///mnt/socks/glide.sock,socks5:// -verbose
+
+[Install]
+WantedBy=glider-dn42.service
