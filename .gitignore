@@ -10,3 +10,4 @@ inventory.yml
 inventory/
 group_vars/*
 host_vars/*
+.vault_pass*

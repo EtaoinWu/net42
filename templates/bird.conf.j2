@@ -10,6 +10,9 @@ define OWNNETv6 = {{ dn42_own_netv6 }};
 define OWNNETSET = [{{ dn42_own_net }}+];
 define OWNNETSETv6 = [{{ dn42_own_netv6 }}+];
 
+define DN_REGION_GEO = {{ hostvars[inventory_hostname]['dn42_geo'].region | int }};
+define DN_REGION_COUNTRY = {{ hostvars[inventory_hostname]['dn42_geo'].country | int }};
+
 ################################################
 #                 Header end                   #
 ################################################
@@ -50,6 +53,13 @@ function is_valid_network_v6() {
     return net ~ [
         fd00::/8{44,64} # ULA address space as per RFC 4193
     ];
+}
+
+function update_geo_flags() {
+    if is_self_net() || is_self_net_v6() then {
+        bgp_community.add((64511, DN_REGION_GEO));
+  	    bgp_community.add((64511, DN_REGION_COUNTRY));
+    }
 }
 
 protocol kernel kernel6 {
@@ -155,40 +165,47 @@ protocol bgp ibgp_{{ node | replace('node_', '') }} from ibgpeers {
 #                     BGP                      #
 ################################################
 
-template bgp dnpeers {
+filter dn42_v6_i {
+    if is_valid_network_v6() && !is_self_net_v6() then {
+        if (roa_check(dn42_roa6, net, bgp_path.last) != ROA_VALID) then {
+            # Reject when unknown or invalid according to ROA
+            print "[dn42] ROA check failed for ", net, " ASN ", bgp_path.last;
+            reject;
+        } else accept;
+    } else reject;
+}
+
+filter dn42_v6_e {
+    if is_valid_network_v6() && source ~ [RTS_STATIC, RTS_BGP] then {
+        update_geo_flags();
+        accept;
+    } else {
+        reject;
+    }
+}
+
+filter dn42_v4_i {
+    if is_valid_network() && !is_self_net() then {
+        if (roa_check(dn42_roa4, net, bgp_path.last) != ROA_VALID) then {
+            # Reject when unknown or invalid according to ROA
+            print "[dn42] ROA check failed for ", net, " ASN ", bgp_path.last;
+            reject;
+        } else accept;
+    } else reject;
+}
+
+filter dn42_v4_e {
+    if is_valid_network() && source ~ [RTS_STATIC, RTS_BGP] then {
+        update_geo_flags();
+        accept;
+    } else {
+        reject;
+    }
+}
+
+template bgp dnpeers_base {
     local as OWNAS;
-    path metric 1;
-
-    ipv4 {
-        import filter {
-            if is_valid_network() && !is_self_net() then {
-                if (roa_check(dn42_roa4, net, bgp_path.last) != ROA_VALID) then {
-                    # Reject when unknown or invalid according to ROA
-                    print "[dn42] ROA check failed for ", net, " ASN ", bgp_path.last;
-                    reject;
-                } else accept;
-            } else reject;
-        };
-
-        export filter { if is_valid_network() && source ~ [RTS_STATIC, RTS_BGP] then accept; else reject; };
-        next hop self;
-        import limit 9000 action block;
-    };
-
-    ipv6 {   
-        import filter {
-            if is_valid_network_v6() && !is_self_net_v6() then {
-                if (roa_check(dn42_roa6, net, bgp_path.last) != ROA_VALID) then {
-                    # Reject when unknown or invalid according to ROA
-                    print "[dn42] ROA check failed for ", net, " ASN ", bgp_path.last;
-                    reject;
-                } else accept;
-            } else reject;
-        };
-        export filter { if is_valid_network_v6() && source ~ [RTS_STATIC, RTS_BGP] then accept; else reject; };
-        next hop self;
-        import limit 9000 action block; 
-    };
+    path metric on;
 }
 
 ################################################
@@ -199,16 +216,23 @@ template bgp dnpeers {
 {% if inventory_hostname == edge.src.node %}
 {% set bgp = edge.dst.bgp %}
 {% if bgp.ipv4 %}
-protocol bgp {{ edge.name }}_v4 from dnpeers {
+protocol bgp {{ edge.name }}_v4 from dnpeers_base {
     {% if bgp.multiprotocol %}
     enable extended messages on;
     {% endif %}
     
     neighbor {{ bgp.ipv4 }} as {{ edge.dst.as | replace('AS','') }};
+    
+    ipv4 {
+        import filter dn42_v4_i;
+        export filter dn42_v4_e;
+        next hop self;
+        import limit 10240 action block;
+    };
 }
 {% endif %}
 {% if bgp.ipv6 %}
-protocol bgp {{ edge.name }}_v6 from dnpeers {
+protocol bgp {{ edge.name }}_v6 from dnpeers_base {
     {% if bgp.multiprotocol | default(false) -%}
     enable extended messages on;
     {% endif %}
@@ -223,9 +247,22 @@ protocol bgp {{ edge.name }}_v6 from dnpeers {
     neighbor {{ bgp.ipv6 }} as {{ edge.dst.as | replace('AS','') }};
     interface "wg-ext-{{ edge.name }}";
 
-    {% if bgp.extended_next_hop | default(false) -%}
+    ipv6 {
+        import filter dn42_v6_i;
+        export filter dn42_v6_e;
+        next hop self;
+        import limit 10240 action block; 
+    };
+
+    {% if bgp.ipv6_only | default(false) -%}
+    # no ipv4 block here!
+    {%- elif bgp.extended_next_hop | default(false) -%}
     ipv4 {
         extended next hop on;
+        import filter dn42_v4_i;
+        export filter dn42_v4_e;
+        next hop self;
+        import limit 10240 action block;
     };
     {%- endif +%}
 }
